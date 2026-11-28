@@ -9,16 +9,23 @@
   a.btn{display:block;padding:14px;margin:12px 0;border-radius:10px;color:#fff;text-decoration:none;font-size:17px}
   #gpay{background:#1a73e8}
   #any{background:#444}
+  #fallback{display:none}
+  #status{color:#666}
 </style>
 </head>
 <body>
 <h2 id="title"></h2>
-<a id="gpay" class="btn" href="#">Pay with Google Pay</a>
-<a id="any" class="btn" href="#">Pay with any UPI app</a>
+<p id="status">Opening Google Pay...</p>
+
+<div id="fallback">
+  <p>Google Pay didn't open. Choose a UPI app:</p>
+  <a id="gpayBtn" class="btn" href="#">Pay with Google Pay</a>
+  <a id="any" class="btn" href="#">Pay with any UPI app</a>
+</div>
+
 <p id="err" hidden>Missing UPI ID in link.</p>
 
 <script>
-  
   const p = new URLSearchParams(location.search);
   const pa = p.get("pa");
   const pn = p.get("pn") || pa;
@@ -26,41 +33,49 @@
 
   if (!pa) {
     document.getElementById("err").hidden = false;
-    document.getElementById("gpay").remove();
-    document.getElementById("any").remove();
+    document.getElementById("status").remove();
   } else {
     const q = "pa=" + encodeURIComponent(pa) +
               "&pn=" + encodeURIComponent(pn) +
               "&cu=INR" +
               (am ? "&am=" + encodeURIComponent(am) : "");
 
+    const ua = navigator.userAgent;
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
     const generic = "upi://pay?" + q;
-    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const isAndroid = /Android/i.test(navigator.userAgent);
-    const gpay = document.getElementById("gpay");
 
-    document.getElementById("title").textContent = pn;
-    document.getElementById("any").href = generic;
-
+    // Direct Google Pay link for each platform
+    let gpay = generic;
     if (isAndroid) {
-      gpay.href = "intent://pay?" + q +
+      gpay = "intent://pay?" + q +
         "#Intent;scheme=upi;package=com.google.android.apps.nbu.paisa.user;end";
     } else if (isIOS) {
-      gpay.href = "gpay://upi/pay?" + q;
-    } else {
-      gpay.href = generic;
+      gpay = "gpay://upi/pay?" + q;
     }
 
-    // If Google Pay doesn't open, fall back to the generic UPI chooser.
-    gpay.addEventListener("click", function (e) {
-      if (isAndroid || isIOS) {
-        e.preventDefault();
-        location.href = gpay.href;
-        setTimeout(function () {
-          if (!document.hidden) location.href = generic;
-        }, 1500);
-      }
-    });
+    document.getElementById("title").textContent = pn;
+    document.getElementById("gpayBtn").href = gpay;
+    document.getElementById("any").href = generic;
+
+    function showFallback() {
+      document.getElementById("status").hidden = true;
+      document.getElementById("fallback").style.display = "block";
+    }
+
+    // Desktop browsers have no UPI apps, so show the buttons straight away.
+    if (!isAndroid && !isIOS) {
+      showFallback();
+    } else {
+      // Try Google Pay directly first.
+      location.href = gpay;
+
+      // If the app opened, this page goes to the background.
+      // If it's still visible after 1.5s, Google Pay didn't open.
+      setTimeout(function () {
+        if (!document.hidden) showFallback();
+      }, 1500);
+    }
   }
 </script>
 </body>
